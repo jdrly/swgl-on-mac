@@ -138,14 +138,39 @@ feed; `scripts/test-update.sh` builds two versions and serves a local feed.
 
 macOS enables Game Mode only for a full-screen process whose executable is the executable of
 a bundle declaring itself a game, while every Wine process runs Wine's loader. Right before the
-client starts, the wine shim (`enable_game_mode` in `src/common.sh`) assembles
-`~/Library/Application Support/SWGLonMac/GameMode/SWGLGame.app`: an unsigned copy of Wine's
-loader as `SwgClient_r.exe`, an `ntdll.so` link back to the app's Wine, and an Info.plist with
-`LSSupportsGameMode`. It then sets `WINEDLLPATH`, which makes Wine start the program from a
-link in `$TMPDIR/winetemp-<loader inode>-…/`, and points that link at the bundle, so the game
-runs as `SWGLGame.app`. The bundle lives outside the app because a signed app cannot contain a
-link that leaves a bundle, and the loader copy is unsigned because macOS rejects the app's
-signature inside a bundle it was not made for.
+client starts, the wine shim (`ensure_game_bundle` in `src/common.sh`) assembles
+`~/Library/Application Support/SWGLonMac/GameMode/SWG Legends.app`: an unsigned copy of Wine's
+loader as `SwgClient_r.exe`, an `ntdll.so` link back to the app's Wine, the app's icon, and an
+Info.plist with `LSSupportsGameMode`. With Game Mode on, `enable_game_mode` then sets
+`WINEDLLPATH`, which makes Wine start the program from a link in
+`$TMPDIR/winetemp-<loader inode>-…/`, and points that link at the bundle, so the game runs as
+`SWG Legends.app`. The bundle lives outside the app because a signed app cannot contain a link
+that leaves a bundle, and the loader copy is unsigned because macOS rejects the app's signature
+inside a bundle it was not made for.
+
+macOS looks up the icon of its Game Mode banner by the bundle's identifier in LaunchServices, so a
+new bundle is registered there (`lsregister -f`) once it is complete. macOS keeps "no icon" for an
+identifier it once saw without one, which `SWGLGame.app` of 0.1.1 and older was. So the bundle has
+an identifier of its own (`io.github.jdrly.swglonmac.swglegends`), and the first game start after
+the update unregisters and removes the old one. The bundle is made again when the app's Wine, icon
+or version changes.
+
+### The game's icon and name
+
+Wine makes the game's Dock and Cmd+Tab icon from the client's Windows icon, without the margin
+macOS icons have, so it looks larger than other apps', and the Dock names the game after Wine's
+loader, *wine*. For the game only, with Game Mode on or off, the wine shim (`game_app_identity`)
+sets `SWGL_APP_ICON`, `SWGL_APP_NAME`, `SWGL_APP_BUNDLE` and `SWGL_APP_BUNDLE_ID`, and the patched
+Mac driver (`patches/winemac-app-icon.patch`):
+
+- loads that icon, the app's own, which has the margin; if it can't, Wine's stays;
+- gives LaunchServices the name (*SWG Legends*), the Game Mode bundle and its identifier right
+  before the game becomes a foreground app, the only moment the Dock reads them (it shows the
+  bundle's file name), and names the Hide and Quit menu items after it.
+
+Belonging to the bundle this way doesn't turn Game Mode on: macOS goes by the path of the program
+itself. `scripts/test-game-app.sh` checks the bundle and these variables in a sandbox, and
+`scripts/test-winemac-app-icon.sh` the driver's part.
 
 ### Saved password
 
@@ -251,7 +276,8 @@ doesn't start the launcher. `scripts/test-d3dx9.sh` checks this in a sandbox.
   ninja and Xcode; LLVM 15 is built once, or reused via `D9MT_LLVM`).
 - `scripts/build-wintools.sh` builds the small Windows helpers into `prebuilt/wintools`.
 - `scripts/build-winemac.sh` builds Wine's Mac driver from the exact source of the bundled Wine
-  with `patches/winemac-swg.patch` and `patches/winemac-input.patch` into `prebuilt/winemac`.
+  with `patches/winemac-swg.patch`, `patches/winemac-input.patch` and
+  `patches/winemac-app-icon.patch` into `prebuilt/winemac`.
 - `build.sh` assembles `dist/SWGL on Mac.app` from pinned, checksummed downloads plus those
   pieces (`--install` also copies it to /Applications). It needs a JDK 9+ (`javac` and
   `jni.h`; Homebrew `openjdk` is found automatically, or set `JAVAC`), Xcode's Swift, and

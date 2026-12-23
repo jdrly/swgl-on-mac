@@ -158,38 +158,23 @@ install -m 644 src/d9mt.conf "$R/d9mt.conf"
 mkdir -p "$R/licenses/d9mt"
 cp -R "$D9/LICENSE" "$D9/LICENSES" "$D9/THIRD_PARTY_NOTICES.md" "$R/licenses/d9mt/"
 # Mac driver with raw mouse-look and stale SetCursorPos handling (patches/winemac-swg.patch)
-# and an input thread fed by GCMouse (patches/winemac-input.patch), built for exactly this
-# Wine by scripts/build-winemac.sh.
+# and an input thread fed by GCMouse (patches/winemac-input.patch), and the game's icon and name
+# (patches/winemac-app-icon.patch), built for exactly this Wine by scripts/build-winemac.sh.
 [ "$WINE_TAG" = "$(cat prebuilt/winemac/wine-tag 2>/dev/null)" ] &&
   [ -f prebuilt/winemac/i386-windows/winemac.drv ] || {
   echo "prebuilt/winemac is not built for $WINE_TAG; run scripts/build-winemac.sh" >&2
   exit 1
 }
+grep -q SWGL_APP_NAME prebuilt/winemac/winemac.so ||
+  echo "note: prebuilt/winemac is older than patches/winemac-app-icon.patch (the Dock shows \"wine\"); run scripts/build-winemac.sh" >&2
 install -m 755 prebuilt/winemac/winemac.so "$W/x86_64-unix/winemac.so"
 for a in i386 x86_64; do
   install -m 644 "prebuilt/winemac/$a-windows/winemac.drv" "$W/$a-windows/winemac.drv"
 done
-# Game Mode (see enable_game_mode in src/common.sh): the Info.plist of the game bundle the
-# wrapper assembles at run time (outside the app, so the app's signature stays intact).
+# The Info.plist of the Game Mode bundle, which the wine shim assembles at run time outside the app,
+# so the app's signature stays intact (ensure_game_bundle in src/common.sh fills in the rest).
 mkdir -p "$R/gamemode"
-cat >"$R/gamemode/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleExecutable</key><string>@EXE@</string>
-	<key>CFBundleIdentifier</key><string>io.github.jdrly.swglonmac.game</string>
-	<key>CFBundleName</key><string>SWGL on Mac</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
-	<key>CFBundleVersion</key><string>$APP_VERSION</string>
-	<key>LSApplicationCategoryType</key><string>public.app-category.role-playing-games</string>
-	<key>LSSupportsGameMode</key><true/>
-	<key>GCSupportsGameMode</key><true/>
-</dict>
-</plist>
-EOF
+sed "s/@VERSION@/$APP_VERSION/g" src/gamemode-Info.plist >"$R/gamemode/Info.plist"
 plutil -lint -s "$R/gamemode/Info.plist"
 ( cd "$R/wine/bin" && rm -f function_grep.pl widl winebuild winecpp winedump wineg++ winegcc winemaker wmc wrc )
 find "$R/wine/lib/wine" -name '*.a' -delete

@@ -75,8 +75,9 @@ wined3d fallback, Wine configuration and a Wine reset that keeps the game files 
 it*).
 
 **Game Mode bundle**
-`~/Library/Application Support/SWGLonMac/GameMode/SWGLGame.app`, assembled at run time by
-`enable_game_mode` in `src/common.sh`, so macOS gives the game Game Mode (ADR-0002).
+`~/Library/Application Support/SWGLonMac/GameMode/SWG Legends.app`, assembled at run time by
+`ensure_game_bundle` in `src/common.sh`, so macOS gives the game Game Mode, and its icon and name in
+the Game Mode banner and the Dock (ADR-0002). `SWGLGame.app` up to 0.1.1.
 
 **Saved password**
 The launcher's saved password, handed to the game so the login screen is filled in: the macOS

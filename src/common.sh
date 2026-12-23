@@ -24,6 +24,20 @@ LAUNCHER_ZIP_URL=https://backup.swglegends.com/SWGLegendsLauncher.zip
 JAVA_HOME="$RES/jre/Contents/Home"
 GAME_DRIVE="s:"
 
+# The Game Mode bundle (ensure_game_bundle). The Dock shows its file name as the game's name. macOS
+# keeps "no icon" for a bundle identifier it once saw without one, and 0.1.1 and older had
+# GAME_APP_OLD (io.github.jdrly.swglonmac.game) without an icon: never use that identifier again.
+GAME_APP_NAME="SWG Legends"
+GAME_APP_ID=io.github.jdrly.swglonmac.swglegends
+GAME_APP="$SUPPORT/GameMode/$GAME_APP_NAME.app"
+GAME_APP_OLD="$SUPPORT/GameMode/SWGLGame.app"
+# The app's own icon, the game's too. It has the margin macOS icons have (src/make-icon.swift).
+GAME_APP_ICON="$RES/AppIcon.icns"
+# lsregister, for that icon. None in a sandbox (SWGL_HOME), whose bundle must not become the
+# registered one, unless a test gives a stand-in.
+if [ -n "${SWGL_HOME:-}" ]; then LSREGISTER="${SWGL_TEST_LSREGISTER:-}"
+else LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister; fi
+
 # User-tweakable settings (also written by the maintenance menu).
 D3D9=d9mt         # d9mt (Metal) | wined3d (OpenGL)
 X87=on            # on | off  (x87sidecar Rosetta acceleration)
@@ -59,6 +73,8 @@ swgl_wine_env() {
   if [ -s "$SUPPORT/debug.env" ]; then
     set -a; . "$SUPPORT/debug.env"; set +a
   fi
+  # The game's alone (game_app_identity), not the Wine tools'.
+  unset SWGL_APP_ICON SWGL_APP_NAME SWGL_APP_BUNDLE SWGL_APP_BUNDLE_ID
   SWGL_WINEDEBUG_GIVEN=${WINEDEBUG:+1}  # Debug Mode leaves channels given here alone
   export WINEDEBUG="${WINEDEBUG:--all}"
   if [ "$FPS_HUD" = on ]; then
@@ -272,38 +288,78 @@ fix_game_password() {
   echo "Saved the game password in legends.cfg (DPAPI)"
 }
 
+game_bundle_plist() { # <exe>
+  sed "s/@EXE@/$1/; s/@ID@/$GAME_APP_ID/; s/@NAME@/$GAME_APP_NAME/" "$RES/gamemode/Info.plist"
+}
+
+ensure_game_bundle() {
+  # The Game Mode bundle: a game bundle with a clone of Wine's loader, which macOS gives Game Mode
+  # (enable_game_mode) and takes the game's name and icon from (game_app_identity), so it is made
+  # with Game Mode off too. Fails when there is none.
+  #
+  # The loader finds ntdll.so next to its resolved path, so the bundle needs an ntdll.so link
+  # to the app's Wine. A signed app cannot contain a link leaving a bundle, so the bundle is
+  # assembled here, outside the app, and refreshed whenever the app's Wine changes or moves, or
+  # its icon or Info.plist is not the app's.
+  # The loader copy is unsigned, like Wine's loader as released: in the signed app it carries
+  # the app's signature and entitlements, which macOS rejects inside a bundle they were not
+  # made for (the process is killed with "Code Signature Invalid").
+  local exe="$1" lib="$WINE_HOME/lib/wine/x86_64-unix" c="$GAME_APP/Contents" new="$SUPPORT/GameMode/.new.$$" src
+  # SwgClient_r.exe, or the 64-bit test client SwgClient_Latest-x64.exe; the bundle's
+  # executable takes the client's name (Info.plist template: @EXE@).
+  case "$exe" in SwgClient_*.exe) ;; *) return 1 ;; esac
+  src="$(stat -f '%i-%z-%m' "$lib/wine") $lib $exe $GAME_APP"
+  if [ "$(cat "$c/.source" 2>/dev/null)" != "$src" ] || [ ! -x "$c/MacOS/$exe" ] ||
+     ! cmp -s "$GAME_APP_ICON" "$c/Resources/app.icns" ||
+     ! game_bundle_plist "$exe" | cmp -s - "$c/Info.plist"; then
+    # Complete before it gets its name: macOS must never see it without its icon.
+    rm -rf "$new" && mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" &&
+      cp "$GAME_APP_ICON" "$new/Contents/Resources/app.icns" &&
+      cp -c "$lib/wine" "$new/Contents/MacOS/$exe" &&
+      { codesign --remove-signature "$new/Contents/MacOS/$exe" 2>/dev/null || true; } &&
+      ln -s "$lib/ntdll.so" "$new/Contents/MacOS/ntdll.so" && game_bundle_plist "$exe" >"$new/Contents/Info.plist" &&
+      echo "$src" >"$new/Contents/.source" && rm -rf "$GAME_APP" && mv "$new" "$GAME_APP" ||
+      { rm -rf "$new"; echo "Game Mode bundle not created"; return 1; }
+    echo "Assembled the Game Mode bundle in $GAME_APP"
+    # The Game Mode banner looks the icon up by the bundle identifier in LaunchServices.
+    if [ -x "$LSREGISTER" ] && ! "$LSREGISTER" -f "$GAME_APP"; then
+      echo "Could not register the Game Mode bundle; the next game start tries again"
+      rm -f "$c/.source"
+    fi
+  fi
+  if [ -e "$GAME_APP_OLD" ]; then
+    [ ! -x "$LSREGISTER" ] || "$LSREGISTER" -u "$GAME_APP_OLD"
+    rm -rf "$GAME_APP_OLD" && echo "Removed the former Game Mode bundle $GAME_APP_OLD"
+  fi
+  return 0
+}
+
 enable_game_mode() {
   # macOS turns Game Mode on only for a process whose executable is the executable of a bundle
   # declaring itself a game (LSSupportsGameMode). Wine runs every process from its loader, but
   # it can start one from a link in $TMPDIR/winetemp-<loader ino>-<size>-<mtime s>-<mtime ns>/
   # (CrossOver hack 22144, active when WINEDLLPATH is set) and reuses whatever exists there.
   # The program a `wine` command starts (the game, here) gets the link named "wine"; pointing
-  # it at a game bundle's clone of the loader runs the game from that bundle.
-  #
-  # The loader finds ntdll.so next to its resolved path, so the bundle needs an ntdll.so link
-  # to the app's Wine. A signed app cannot contain a link leaving a bundle, so the bundle is
-  # assembled here, outside the app, and refreshed whenever the app's Wine changes or moves.
-  # The loader copy is unsigned, like Wine's loader as released: in the signed app it carries
-  # the app's signature and entitlements, which macOS rejects inside a bundle they were not
-  # made for (the process is killed with "Code Signature Invalid").
-  local exe="$1" lib="$WINE_HOME/lib/wine/x86_64-unix" gm="$SUPPORT/GameMode/SWGLGame.app/Contents" m dir src
-  # SwgClient_r.exe, or the 64-bit test client SwgClient_Latest-x64.exe; the bundle's
-  # executable takes the client's name (Info.plist template: @EXE@).
-  case "$exe" in SwgClient_*.exe) ;; *) return 0 ;; esac
-  [ "$GAME_MODE" = on ] && [ -f "$RES/gamemode/Info.plist" ] || return 0
-  src="$(stat -f '%i-%z-%m' "$lib/wine") $lib $exe $(md5 -q "$RES/gamemode/Info.plist")"
-  if [ "$(cat "$gm/.source" 2>/dev/null)" != "$src" ] || [ ! -x "$gm/MacOS/$exe" ]; then
-    rm -rf "${gm%/Contents}" && mkdir -p "$gm/MacOS" &&
-      cp -c "$lib/wine" "$gm/MacOS/$exe" && { codesign --remove-signature "$gm/MacOS/$exe" 2>/dev/null || true; } &&
-      ln -s "$lib/ntdll.so" "$gm/MacOS/ntdll.so" && sed "s/@EXE@/$exe/" "$RES/gamemode/Info.plist" >"$gm/Info.plist" &&
-      echo "$src" >"$gm/.source" || { echo "Game Mode bundle not created"; return 0; }
-    echo "Assembled the Game Mode bundle in ${gm%/Contents}"
-  fi
+  # it at the Game Mode bundle's clone of the loader runs the game from that bundle.
+  local exe="$1" lib="$WINE_HOME/lib/wine/x86_64-unix" m dir
+  [ "$GAME_MODE" = on ] || return 0
   export WINEDLLPATH="$WINE_HOME/lib/wine"
   m="$(stat -f %Fm "$lib/wine")" || return 0
   dir="$(getconf DARWIN_USER_TEMP_DIR)winetemp-$(stat -f '%i-%z' "$lib/wine")-${m%.*}-$((10#${m#*.}))"
   # shellcheck disable=SC2174 # only winetemp-… is new; its parent is the user temp dir
-  mkdir -p -m 700 "$dir" && ln -sfn "$gm/MacOS/$exe" "$dir/wine"
+  mkdir -p -m 700 "$dir" && ln -sfn "$GAME_APP/Contents/MacOS/$exe" "$dir/wine"
+}
+
+game_app_identity() {
+  # The game's name and icon in the Dock, Cmd+Tab and the menu bar, for the Mac driver
+  # (patches/winemac-app-icon.patch); otherwise the Dock says "wine", with an icon made from the
+  # exe's that has no margin. The Dock takes the name from the bundle the process says it belongs
+  # to. That doesn't turn Game Mode on: macOS goes by the path of the program itself.
+  export SWGL_APP_NAME="$GAME_APP_NAME"
+  if [ -r "$GAME_APP_ICON" ]; then export SWGL_APP_ICON="$GAME_APP_ICON"; fi
+  if [ -f "$GAME_APP/Contents/Info.plist" ]; then
+    export SWGL_APP_BUNDLE="$GAME_APP" SWGL_APP_BUNDLE_ID="$GAME_APP_ID"
+  fi
 }
 
 # Diagnostics for app.log and Collect Logs (Resources/collect-logs.sh). All cheap, and none of

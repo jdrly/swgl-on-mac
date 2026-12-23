@@ -44,7 +44,7 @@ static BOOL hasPrefix(const char *s, const char *prefix)
 
 // The game runs: a process other than this one runs a program from inside the app (Wine's
 // loader, wineserver, x87sidecar; Sparkle's own helpers in Contents/Frameworks aside) or the
-// Game Mode bundle (src/common.sh, enable_game_mode). Any thread.
+// Game Mode bundle (src/common.sh, ensure_game_bundle). Any thread.
 static BOOL gameRunning(void)
 {
     int count = proc_listallpids(NULL, 0);
