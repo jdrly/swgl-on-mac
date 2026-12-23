@@ -165,7 +165,7 @@ cp -R "$D9/LICENSE" "$D9/LICENSES" "$D9/THIRD_PARTY_NOTICES.md" "$R/licenses/d9m
   echo "prebuilt/winemac is not built for $WINE_TAG; run scripts/build-winemac.sh" >&2
   exit 1
 }
-grep -q SWGL_APP_NAME prebuilt/winemac/winemac.so ||
+LC_ALL=C grep -aq SWGL_APP_NAME prebuilt/winemac/winemac.so ||
   echo "note: prebuilt/winemac is older than patches/winemac-app-icon.patch (the Dock shows \"wine\"); run scripts/build-winemac.sh" >&2
 install -m 755 prebuilt/winemac/winemac.so "$W/x86_64-unix/winemac.so"
 for a in i386 x86_64; do
