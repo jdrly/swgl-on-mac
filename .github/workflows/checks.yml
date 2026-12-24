@@ -71,6 +71,11 @@ jobs:
       - name: d9mt tags its shaders for the macOS it runs on (#40)
         run: /bin/bash scripts/test-d9mt-air.sh
 
+      - name: The game's bundle, icon and name
+        run: |
+          /bin/bash scripts/test-game-app.sh
+          /bin/bash scripts/test-winemac-app-icon.sh
+
       - name: Build
         run: ./build.sh
 
@@ -79,6 +84,7 @@ jobs:
           app="dist/SWGL on Mac.app"
           find "$app" -name Info.plist -print0 | xargs -0 plutil -lint -s
           for f in Contents/MacOS/SWGLonMac Contents/Resources/main.sh Contents/Resources/wine/bin/wine \
+                   Contents/Resources/AppIcon.icns Contents/Resources/gamemode/Info.plist \
                    Contents/Resources/jre/Contents/Home/bin/java "Contents/Frameworks/Sparkle.framework"; do
             [ -e "$app/$f" ] || { echo "missing: $f"; exit 1; }
           done

@@ -127,7 +127,7 @@ done
   echo "Free space: $(df -h "$SUPPORT" 2>/dev/null | awk 'NR == 2 { print $4 " of " $2 }')"
   # The Wine prefix's state: the Wine it was made for and the settings applied to it.
   echo "Prefix: $(cat "$PREFIX/.swgl-wine-version" 2>/dev/null || echo "not created"), $(cat "$PREFIX/.swgl-applied" 2>/dev/null)"
-  echo "Game Mode bundle: $(cat "$SUPPORT/GameMode/SWGLGame.app/Contents/.source" 2>/dev/null || echo "not assembled")"
+  echo "Game Mode bundle: $(cat "$GAME_APP/Contents/.source" 2>/dev/null || echo "not assembled")"
   for hook in winedebug debug.env; do
     [ -f "$SUPPORT/$hook" ] && { echo "Developer hook $hook:"; sed 's/^/  /' "$SUPPORT/$hook"; }
   done
