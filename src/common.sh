@@ -10,6 +10,8 @@ PREFIX="$SUPPORT/Prefix"
 SETTINGS="$SUPPORT/settings.conf"
 LOGS="$HOME/Library/Logs/SWGLonMac"
 CACHES="$HOME/Library/Caches/SWGLonMac"
+STATE_CACHE="$CACHES/d9mt/state"  # d9mt's pipeline state cache (swgl_wine_env)
+STATE_CACHE_FILE=SwgClient_r.exe.d9mtstate
 
 # Builds before the rename kept everything in "SWGLegends" folders: move them over once.
 for dir in "Application Support" Logs Caches; do
@@ -93,6 +95,15 @@ swgl_wine_env() {
   export DXVK_CONFIG_FILE="$RES/d9mt.conf"
   export D9MT_AIR_CACHE="$CACHES/d9mt/air-cache.sqlite3"
   export D9MT_PSO_ARCHIVE_DIR="$CACHES/d9mt/pso"
+  # The pipelines the game used, which d9mt rebuilds in the background in later sessions. Without
+  # the folder they go to ~/Library/Caches/d9mt/state, which every d9mt app shares; d9mt's own
+  # limit of 1024 is less than SWG uses across planets and settings.
+  export D9MT_STATE_CACHE="${D9MT_STATE_CACHE:-$STATE_CACHE}"
+  export D9MT_STATE_CACHE_MAX="${D9MT_STATE_CACHE_MAX:-2048}"
+  # A state file to start from, for a d9mt that reads one. The app ships none yet.
+  if [ -z "${D9MT_STATE_CACHE_SEED+set}" ] && [ -f "$RES/d9mt/$STATE_CACHE_FILE" ]; then
+    export D9MT_STATE_CACHE_SEED="$RES/d9mt/$STATE_CACHE_FILE"
+  fi
   D9MT_DEBUG_FILE="Z:$(printf '%s' "$HOME" | tr / '\\')\\Library\\Logs\\SWGLonMac\\d9mt-debug.txt"
   export D9MT_DEBUG_FILE
   if [ "$X87" = off ]; then
@@ -100,6 +111,28 @@ swgl_wine_env() {
   else
     unset ROSETTA_X87_PATH
   fi
+}
+
+migrate_state_cache() {
+  # 0.1.2 and older left the pipeline state cache in the folder every d9mt app shares: copy the
+  # game's file (and its journal, the records not in it yet) once, so its pipelines stay warm.
+  # The original stays, another app may use it. Not for a sandbox or a cache put elsewhere.
+  local old="$HOME/Library/Caches/d9mt/state/$STATE_CACHE_FILE" new="$STATE_CACHE/$STATE_CACHE_FILE" tmp
+  [ -z "${SWGL_HOME:-}" ] && [ "${D9MT_STATE_CACHE:-}" = "$STATE_CACHE" ] || return 0
+  [ -f "$old" ] && [ ! -e "$new" ] || return 0
+  tmp="$new.tmp-$$"  # d9mt deletes leftovers with this name
+  # The journal first: d9mt removes it once its records are in the file. The file gets its name
+  # last, so a copy that was interrupted is done again.
+  if mkdir -p "$STATE_CACHE" &&
+     { [ ! -f "$old.journal" ] || [ -e "$new.journal" ] || cp "$old.journal" "$tmp-journal" 2>/dev/null || [ ! -e "$old.journal" ]; } &&
+     cp "$old" "$tmp" &&
+     { [ ! -f "$tmp-journal" ] || mv -f "$tmp-journal" "$new.journal"; } && mv -f "$tmp" "$new"; then
+    echo "Copied d9mt's pipeline state cache from the shared folder to $STATE_CACHE"
+  else
+    rm -f "$tmp" "$tmp-journal"
+    echo "Could not copy d9mt's pipeline state cache; the next game start tries again"
+  fi
+  return 0
 }
 
 swgl_debug_env() {

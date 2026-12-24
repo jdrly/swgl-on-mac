@@ -22,6 +22,7 @@ exec 2>>"$LOGS/app.log"
 exe="$(basename "${1//\\//}")"
 {
   fix_game_password
+  migrate_state_cache
   if ensure_game_bundle "$exe"; then enable_game_mode "$exe"; fi
   game_app_identity
 } >>"$LOGS/app.log" 2>&1
