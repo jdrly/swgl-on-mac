@@ -18,7 +18,7 @@ APP="$GM/SWG Legends.app"
 OLD="$GM/SWGLGame.app"
 ID=io.github.jdrly.swglonmac.swglegends
 LOADER="$RES/wine/lib/wine/x86_64-unix/wine"
-mkdir -p "$HOME" "$GM" "$SWGL_HOME/Game" "$SANDBOX/bin" "$SANDBOX/tmp" "$RES/bin" "$RES/gamemode" "$RES/tools" \
+mkdir -p "$HOME" "$GM" "$SWGL_HOME/Game" "$SWGL_HOME/Prefix" "$SANDBOX/bin" "$SANDBOX/tmp" "$RES/bin" "$RES/gamemode" "$RES/tools" \
   "$RES/wine/bin" "${LOADER%/*}"
 
 stub() { cat >"$1"; chmod 755 "$1"; }

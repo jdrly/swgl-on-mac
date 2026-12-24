@@ -7,7 +7,7 @@
 swgl_wine_env
 mkdir -p "$LOGS"
 # Settings changed from the Settings window since the app started.
-apply_prefix_settings >>"$LOGS/app.log" 2>&1
+apply_prefix_settings >>"$LOGS/app.log" 2>&1 || { swgl_alert "$SETTINGS_FAILED"; exit 1; }
 case "$1" in
   *SwgClient_*) ;;
   *)

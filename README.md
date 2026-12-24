@@ -48,7 +48,10 @@ versions with a click (see [Updates](#updates)).
   *Mouse-Look Speed* (how fast the camera turns, 0.25× to 4×; 1× is the same as on Windows),
   *Debug Mode* (much more detailed game logs, at some cost in performance; off by default).
   Changes apply the next time the game starts. *Check for updates automatically* (on by
-  default) is the daily update check.
+  default) is the daily update check. A Retina Mode change also scales the resolution and UI
+  scale saved in the game's `options.cfg`, once, even if a start fails halfway: the game
+  doesn't start until the settings are applied completely, and an `options.cfg` you edited
+  meanwhile stays as it is (`scripts/test-retina.sh` checks this in a sandbox).
 - **Maintenance menu:** hold Option while opening the app for logs, Collect Logs and Debug
   Mode (also when the launcher does not start), the renderer fallback (wined3d), Wine
   configuration and a Wine reset that keeps the game files.

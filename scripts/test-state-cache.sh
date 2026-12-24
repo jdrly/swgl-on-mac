@@ -18,7 +18,7 @@ SHARED="$HOME/Library/Caches/d9mt/state"
 FILE=SwgClient_r.exe.d9mtstate
 LOG="$HOME/Library/Logs/SWGLonMac/app.log"
 SEED="$RES/d9mt/$FILE"
-mkdir -p "$SHARED" "$RES/bin" "$RES/d9mt" "$RES/wine/bin"
+mkdir -p "$SHARED" "$HOME/Library/Application Support/SWGLonMac/Prefix" "$SANDBOX/support/Prefix" "$RES/bin" "$RES/d9mt" "$RES/wine/bin"
 
 stub() { cat >"$1"; chmod 755 "$1"; }
 cp src/common.sh "$RES/common.sh"

@@ -8,6 +8,9 @@ SUPPORT="${SWGL_HOME:-$HOME/Library/Application Support/SWGLonMac}"
 GAME="$SUPPORT/Game"
 PREFIX="$SUPPORT/Prefix"
 SETTINGS="$SUPPORT/settings.conf"
+APPLIED="$PREFIX/.swgl-applied"  # the settings the prefix and options.cfg have (apply_prefix_settings)
+RETINA_RECORD="$SUPPORT/.retina-transition"  # a change of options.cfg in progress: from, to, sha256 before, after
+SETTINGS_FAILED="SWGL on Mac couldn't apply the Retina Mode and mouse settings, so the game wasn't started. Open SWGL on Mac again to retry. If it keeps failing, collect the logs: hold Option while opening the app."
 LOGS="$HOME/Library/Logs/SWGLonMac"
 CACHES="$HOME/Library/Caches/SWGLonMac"
 STATE_CACHE="$CACHES/d9mt/state"  # d9mt's pipeline state cache (swgl_wine_env)
@@ -156,7 +159,9 @@ swgl_debug_env() {
 }
 
 wine_cmd() {
-  ( swgl_wine_env; "$WINE_HOME/bin/wine" "$@" )
+  # Without apply_prefix_settings' lock (9), which Wine's server would hold on to. Closed here and
+  # not on a function: bash 3.2 then keeps a copy open that Wine inherits.
+  ( swgl_wine_env; "$WINE_HOME/bin/wine" "$@" 9>&- )
 }
 
 apply_mac_driver_settings() {
@@ -170,7 +175,7 @@ apply_mac_driver_settings() {
   # SWG applies Windows pointer acceleration to each mouse-look input event, and Wine batches
   # mouse moves differently from Windows, so the turn speed would vary. Without acceleration
   # mouse-look is a constant 1:1.
-  wine_cmd reg add 'HKCU\Control Panel\Mouse' /v MouseSpeed /t REG_SZ /d 0 /f >/dev/null
+  wine_cmd reg add 'HKCU\Control Panel\Mouse' /v MouseSpeed /t REG_SZ /d 0 /f >/dev/null || return
   # Mouse-look moves come from GCMouse as device counts (patches/winemac-input.patch), like
   # Windows raw input, so 1 turns as fast as on Windows; the Settings window scales it.
   wine_cmd reg add "$key" /v RawMouseGameControllerScale /t REG_SZ /d "$MOUSE_SPEED" /f >/dev/null
@@ -243,25 +248,83 @@ ensure_d3dx9() {
 
 apply_prefix_settings() {
   # Registry writes start Wine, so only redo them when the settings changed.
-  local stamp="$PREFIX/.swgl-applied" want="retina=$RETINA baseline=d9mt-1 mouse=$MOUSE_SPEED" had
-  had="$(cat "$stamp" 2>/dev/null)"
-  [ "$had" = "$want" ] && return
-  apply_mac_driver_settings || return
+  local want="retina=$RETINA baseline=d9mt-1 mouse=$MOUSE_SPEED"
+  [ "$(cat "$APPLIED" 2>/dev/null)" = "$want" ] && [ ! -e "$RETINA_RECORD" ] && return 0
+  # One start at a time. The lock is the open file's, so it goes with the process however that
+  # ends (wine_cmd keeps it from Wine).
+  {
+    perl -e 'open(my $f, ">&=", 9) or die "$!\n"; alarm 120; flock($f, 2) or die "$!\n"' &&
+      apply_changed_settings "$want"
+  } 9>"$SUPPORT/.swgl-settings.lock" && return 0
+  echo "Could not apply the settings (RETINA=$RETINA MOUSE_SPEED=$MOUSE_SPEED); the next start tries again"
+  return 1
+}
+
+# The stamp's "retina=" is what options.cfg is scaled for. The rest matches the settings only once
+# all of them are applied.
+write_applied() { echo "$1" >"$APPLIED.tmp" && mv -f "$APPLIED.tmp" "$APPLIED"; }
+
+apply_changed_settings() { # <stamp>
+  local want=$1 had
+  rm -f "$GAME/options.cfg.swgl-tmp".*  # of a start that was killed
+  if [ -e "$RETINA_RECORD" ]; then resume_retina_transition || return 1; fi
+  had="$(cat "$APPLIED" 2>/dev/null)"
+  [ "$had" = "$want" ] && return 0  # another start did it meanwhile
+  # Without this, going back to the former settings after a failure would look already applied.
   case "$had" in
-    "retina=on "*|"retina=off "*) [ "${had%% *}" = "retina=$RETINA" ] || scale_game_resolution ;;
+    "retina=on "*|"retina=off "*) write_applied "${had%% *} pending" || return 1 ;;
   esac
-  echo "$want" >"$stamp"
+  apply_mac_driver_settings || return 1
+  case "$had" in
+    "retina=$RETINA "*) ;;
+    "retina=on "*|"retina=off "*) scale_game_resolution || return 1 ;;
+  esac
+  write_applied "$want" || return 1
+  rm -f "$RETINA_RECORD"
+  return 0
+}
+
+resume_retina_transition() {
+  # A start ended between replacing options.cfg and the stamp: tell from the file which of the
+  # two settings it is scaled for, and put that in the stamp.
+  local cfg="$GAME/options.cfg" from to before after now state=$RETINA
+  read -r from to before after <"$RETINA_RECORD"
+  case "$(cat "$APPLIED" 2>/dev/null)" in
+    "retina=$to "*) rm -f "$RETINA_RECORD"; return ;;  # it was complete
+  esac
+  if [ -f "$cfg" ]; then
+    now="$(sha256_of "$cfg")"
+    [ -n "$now" ] || { echo "Could not read options.cfg"; return 1; }
+    case "$now" in
+      "$before") state=$from ;;
+      "$after") state=$to ;;
+      *)
+        echo "options.cfg was edited while the change to RETINA=$to was incomplete: kept as it is for RETINA=$RETINA"
+        swgl_notify "Your edited options.cfg was kept. If the game's picture has the wrong size, set the resolution in the game's options." ;;
+    esac
+  fi
+  write_applied "retina=$state pending" && rm -f "$RETINA_RECORD"
+}
+
+display_scale() { # the main display's backing scale factor; fails when macOS doesn't give one
+  local scale
+  scale="$(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSScreen.mainScreen.backingScaleFactor' 2>/dev/null)" &&
+    LC_ALL=C awk -v s="$scale" 'BEGIN { exit !(s ~ /^[0-9]+(\.[0-9]+)?$/ && s + 0 > 0) }' && echo "$scale"
 }
 
 scale_game_resolution() {
   # Retina mode changes what a screen pixel is to the game (device pixels vs points), so the
   # resolution and UI scale saved in options.cfg would no longer fit the display: scale them
   # by the display's backing scale factor to keep the same picture size.
-  local cfg="$GAME/options.cfg" scale
+  local cfg="$GAME/options.cfg" scale tmp before after mode up=0 from=on
+  [ "$RETINA" = on ] && up=1 from=off
   [ -f "$cfg" ] || return 0
-  scale="$(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSScreen.mainScreen.backingScaleFactor' 2>/dev/null)"
-  case "$scale" in ""|1) return 0 ;; esac
-  awk -v f="$scale" -v up="$([ "$RETINA" = on ] && echo 1 || echo 0)" '
+  scale="$(display_scale)" || { echo "Could not read the display's scale factor"; return 1; }
+  case "$scale" in 1|1.0) return 0 ;; esac
+  tmp="$(mktemp "$cfg.swgl-tmp.XXXXXX")" || return 1
+  # The record is there before the new file is, for resume_retina_transition.
+  if before="$(sha256_of "$cfg")" && [ -n "$before" ] &&
+     LC_ALL=C awk -v f="$scale" -v up="$up" '
     BEGIN { if (!up) f = 1 / f }
     {
       line = $0; cr = sub(/\r$/, "", line)
@@ -271,8 +334,17 @@ scale_game_resolution() {
         split(line, kv, "="); line = sprintf("%s=%f", kv[1], kv[2] * f)
       }
       printf "%s%s\n", line, (cr ? "\r" : "")
-    }' "$cfg" >"$cfg.swgl-tmp" && mv "$cfg.swgl-tmp" "$cfg"
-  echo "Scaled the game resolution in options.cfg for RETINA=$RETINA (x$scale)"
+    }' "$cfg" >"$tmp" &&
+     mode="$(stat -c %a "$cfg" 2>/dev/null || stat -f %Lp "$cfg")" && chmod "$mode" "$tmp" &&
+     after="$(sha256_of "$tmp")" && [ -n "$after" ] &&
+     echo "$from $RETINA $before $after" >"$RETINA_RECORD.tmp" && mv -f "$RETINA_RECORD.tmp" "$RETINA_RECORD" &&
+     mv -f "$tmp" "$cfg"; then
+    echo "Scaled the game resolution in options.cfg for RETINA=$RETINA (x$scale)"
+  else
+    rm -f "$tmp"
+    echo "Could not scale the game resolution in options.cfg for RETINA=$RETINA"
+    return 1
+  fi
 }
 
 fix_game_password() {
