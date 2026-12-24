@@ -131,8 +131,8 @@ A change is done only when all of these hold:
 - [ ] The issue's UAT scenario has been clicked through and ticked off in the issue.
 
 _Open:_ a sandbox test for Collect Logs (`scripts/test-collect-logs.sh`) exists only on the
-unmerged branch `fix/port-0.1.2`; there is no automated test of the welcome window or the wrapper
-yet.
+unmerged branch `fix/port-0.1.2`; there is no automated test of the welcome window yet, and of the
+wrapper only the game's bundle, icon and name are tested (`scripts/test-game-app.sh`).
 
 ## Never do these things
 
