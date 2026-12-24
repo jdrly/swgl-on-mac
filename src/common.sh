@@ -15,6 +15,7 @@ LOGS="$HOME/Library/Logs/SWGLonMac"
 CACHES="$HOME/Library/Caches/SWGLonMac"
 STATE_CACHE="$CACHES/d9mt/state"  # d9mt's pipeline state cache (swgl_wine_env)
 STATE_CACHE_FILE=SwgClient_r.exe.d9mtstate
+STATE_CACHE_MIGRATED="$SUPPORT/.state-cache-migrated"  # migrate_state_cache is done; not in d9mt's folder
 
 # Builds before the rename kept everything in "SWGLegends" folders: move them over once.
 for dir in "Application Support" Logs Caches; do
@@ -118,24 +119,60 @@ swgl_wine_env() {
 
 migrate_state_cache() {
   # 0.1.2 and older left the pipeline state cache in the folder every d9mt app shares: copy the
-  # game's file (and its journal, the records not in it yet) once, so its pipelines stay warm.
-  # The original stays, another app may use it. Not for a sandbox or a cache put elsewhere.
-  local old="$HOME/Library/Caches/d9mt/state/$STATE_CACHE_FILE" new="$STATE_CACHE/$STATE_CACHE_FILE" tmp
+  # game's file and its journal (the records not in it yet, which can be all there is) once, so its
+  # pipelines stay warm. The originals stay, another app may use them. Not for a sandbox or a cache
+  # put elsewhere.
+  local old="$HOME/Library/Caches/d9mt/state/$STATE_CACHE_FILE"
   [ -z "${SWGL_HOME:-}" ] && [ "${D9MT_STATE_CACHE:-}" = "$STATE_CACHE" ] || return 0
-  [ -f "$old" ] && [ ! -e "$new" ] || return 0
-  tmp="$new.tmp-$$"  # d9mt deletes leftovers with this name
-  # The journal first: d9mt removes it once its records are in the file. The file gets its name
-  # last, so a copy that was interrupted is done again.
-  if mkdir -p "$STATE_CACHE" &&
-     { [ ! -f "$old.journal" ] || [ -e "$new.journal" ] || cp "$old.journal" "$tmp-journal" 2>/dev/null || [ ! -e "$old.journal" ]; } &&
-     cp "$old" "$tmp" &&
-     { [ ! -f "$tmp-journal" ] || mv -f "$tmp-journal" "$new.journal"; } && mv -f "$tmp" "$new"; then
-    echo "Copied d9mt's pipeline state cache from the shared folder to $STATE_CACHE"
-  else
-    rm -f "$tmp" "$tmp-journal"
+  [ ! -e "$STATE_CACHE_MIGRATED" ] && { [ -f "$old" ] || [ -f "$old.journal" ]; } || return 0
+  # One start at a time, locked as in apply_prefix_settings, but the game doesn't wait long for it.
+  {
+    perl -e 'open(my $f, ">&=", 9) or die "$!\n"; alarm 10; flock($f, 2) or die "$!\n"' &&
+      import_state_cache "$old" "$STATE_CACHE/$STATE_CACHE_FILE"
+  } 9>"$SUPPORT/.swgl-state-cache.lock" ||
     echo "Could not copy d9mt's pipeline state cache; the next game start tries again"
-  fi
   return 0
+}
+
+import_state_cache() { # <shared file> <own file>
+  local old=$1 new=$2 tmp="$2.tmp-$$" part  # d9mt deletes leftovers with this name
+  [ ! -e "$STATE_CACHE_MIGRATED" ] || return 0  # another start did it meanwhile
+  if has_own_state_cache "$new"; then
+    :
+  elif [ -e "$old.prewarm" ] || [ -s "$old.trips" ]; then
+    # d9mt's crash guard: a session ended while it rebuilt these pipelines, so one may crash the game.
+    echo "Did not copy d9mt's pipeline state cache: its last session there may have crashed on it"
+  else
+    if ! { mkdir -p "$STATE_CACHE" && snapshot_state_cache "$old" "$tmp" && ! has_own_state_cache "$new"; }; then
+      rm -f "$tmp" "$tmp.journal"
+      return 1
+    fi
+    # The file last: without it, a copy that was interrupted is done again.
+    for part in .journal ""; do
+      [ ! -e "$tmp$part" ] || [ -e "$new$part" ] || mv -n "$tmp$part" "$new$part" ||
+        { rm -f "$tmp" "$tmp.journal"; return 1; }
+    done
+    rm -f "$tmp" "$tmp.journal"
+    echo "Copied d9mt's pipeline state cache from the shared folder to $STATE_CACHE"
+  fi
+  # d9mt drops its file after repeated crashes; without the marker the next start would bring it back.
+  : >"$STATE_CACHE_MIGRATED.tmp" && mv -f "$STATE_CACHE_MIGRATED.tmp" "$STATE_CACHE_MIGRATED"
+}
+
+# Whether d9mt has a file of its own there, or a crash guard. A journal alone can be from a copy that
+# was interrupted, and d9mt merges it with the file.
+has_own_state_cache() { [ -e "$1" ] || [ -e "$1.prewarm" ] || [ -e "$1.trips" ] || [ -e "$1.seedskip" ]; }
+
+snapshot_state_cache() { # <file> <copy>: fails when d9mt writes the file or its journal meanwhile
+  local part
+  # The journal first: d9mt removes it once its records are in the file.
+  for part in .journal ""; do
+    [ ! -f "$1$part" ] || cp "$1$part" "$2$part" || return 1
+  done
+  for part in .journal ""; do
+    [ ! -e "$1$part" ] && [ ! -e "$2$part" ] || cmp -s "$1$part" "$2$part" || return 1
+  done
+  [ ! -e "$1.prewarm" ] && [ ! -s "$1.trips" ]
 }
 
 swgl_debug_env() {
