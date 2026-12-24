@@ -263,6 +263,15 @@ licenses and third-party notices in `Resources/licenses/d9mt`. Fixes SWG needed:
   - d9mt recognises `SwgClient_r.exe` and gives it its own `swg` app profile (jdrly/d9mt#294),
     which starts at the defaults every other game gets.
 
+d9mt's caches are the app's own, in `~/Library/Caches/SWGLonMac/d9mt`: compiled shaders
+(`air-cache.sqlite3`), Metal's pipeline archives (`pso`) and the pipeline state cache (`state`),
+the list of pipelines the game used, which d9mt rebuilds in the background in later sessions.
+0.1.2 and older left that list in `~/Library/Caches/d9mt/state`, which every d9mt app shares; the
+first game start after updating copies the game's file from there and leaves the original alone
+(`migrate_state_cache` in `src/common.sh`). It keeps up to 2048 pipelines instead of d9mt's 1024,
+which SWG exceeds across planets and settings. `D9MT_STATE_CACHE` and `D9MT_STATE_CACHE_MAX` in the
+environment override both. `scripts/test-state-cache.sh` checks this in a sandbox.
+
 ### Microsoft's D3DX
 
 SWG Legends' 64-bit client compiles its HLSL shaders while it loads, with D3DX

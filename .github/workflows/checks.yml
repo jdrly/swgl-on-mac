@@ -76,6 +76,9 @@ jobs:
           /bin/bash scripts/test-game-app.sh
           /bin/bash scripts/test-winemac-app-icon.sh
 
+      - name: d9mt's pipeline state cache is the app's own
+        run: /bin/bash scripts/test-state-cache.sh
+
       - name: Build
         run: ./build.sh
 
