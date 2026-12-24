@@ -341,7 +341,7 @@ scale_game_resolution() {
      mv -f "$tmp" "$cfg"; then
     echo "Scaled the game resolution in options.cfg for RETINA=$RETINA (x$scale)"
   else
-    rm -f "$tmp"
+    rm -f "$tmp" "$RETINA_RECORD.tmp"
     echo "Could not scale the game resolution in options.cfg for RETINA=$RETINA"
     return 1
   fi
