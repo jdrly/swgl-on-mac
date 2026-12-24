@@ -108,6 +108,7 @@ check "first start: the registry and DPAPI helpers get none of them" \
   '[ "$(seen reg | sort -u)" = "reg|$NONE|none" ] && [ "$(seen swgl-dpapi.exe)" = "swgl-dpapi.exe|$NONE|none" ]'
 check "first start: Wine's link starts the game from the bundle" \
   '[ "$(readlink "$SANDBOX"/tmp/winetemp-*/wine)" = "$APP/Contents/MacOS/SwgClient_r.exe" ]'
+rm "$SWGL_HOME/Game/legends.cfg"  # with it every start waits 2 s for the launcher to write it
 if [ -x /usr/bin/plutil ]; then check "the Info.plist is valid" 'plutil -lint -s "$APP/Contents/Info.plist"'; fi
 
 start
@@ -128,10 +129,11 @@ check "Game Mode off: the game gets them, but doesn't run from the bundle" \
 rm "$SWGL_HOME/settings.conf"
 
 # What makes the bundle stale
-repaired() { # repaired <description>: the next start makes the bundle again and registers it once
-  if [ "$1" != "the app's Wine changed" ] && bundle_ok; then echo "FAIL  $1: the check doesn't see it"; failures=$((failures + 1)); fi
-  start
-  check "made again and registered: $1" 'bundle_ok && [ "$(registered | grep -c "^-f $APP ")" = 1 ]'
+repaired() { # repaired <description> [program]: the next start makes the bundle again and registers it once
+  local exe="${2:-SwgClient_r.exe}"
+  if [ "$1" != "the app's Wine changed" ] && bundle_ok "$exe"; then echo "FAIL  $1: the check doesn't see it"; failures=$((failures + 1)); fi
+  start "$exe"
+  check "made again and registered: $1 ($exe)" 'bundle_ok "$exe" && [ "$(registered | grep -c "^-f $APP ")" = 1 ]'
 }
 rm "$APP/Contents/Resources/app.icns"; repaired "its icon is missing"
 echo "another icon" >"$RES/AppIcon.icns"; repaired "the app's icon changed"
@@ -146,7 +148,53 @@ echo "another loader" >"$LOADER"; repaired "the app's Wine changed"
 start SwgClient_Latest-x64.exe
 check "another client: the bundle's program takes its name" 'bundle_ok SwgClient_Latest-x64.exe && [ "$(registered)" = "$REGISTERED" ]'
 
+# Its ntdll.so link, under both client names
+link="$APP/Contents/MacOS/ntdll.so"
+echo "another ntdll" >"$SANDBOX/ntdll.so"
+for exe in SwgClient_Latest-x64.exe SwgClient_r.exe; do
+  rm -rf "$SANDBOX"/tmp/winetemp-*
+  start "$exe"
+  rm "$link"; repaired "its ntdll.so link is missing" "$exe"
+  ln -sfn "$SANDBOX/ntdll.so" "$link"; repaired "its ntdll.so link names another file" "$exe"
+  ln -sfn "$SANDBOX/gone/ntdll.so" "$link"; repaired "its ntdll.so link is dangling" "$exe"
+  check "the repaired bundle runs $exe" \
+    '[ "$(seen "$exe")" = "$exe|$IDENTITY|$RES/wine/lib/wine" ] &&
+     [ "$(readlink "$SANDBOX"/tmp/winetemp-*/wine)" = "$APP/Contents/MacOS/$exe" ]'
+  start "$exe"
+  check "the start after a repair registers nothing: $exe" 'bundle_ok "$exe" && [ -z "$(registered)" ]'
+done
+app_moved() { # app_moved <from> <to>
+  mv "$SANDBOX/$1" "$SANDBOX/$2"
+  RES="$SANDBOX/$2/Contents/Resources"; LOADER="$RES/wine/lib/wine/x86_64-unix/wine"
+}
+app_moved "SWGL on Mac.app" "Moved.app"; repaired "the app moved"
+app_moved "Moved.app" "SWGL on Mac.app"; repaired "the app moved back"
+
 # Failures
+# shellcheck disable=SC2034 # read in check's conditions
+ORDINARY="SwgClient_r.exe|$RES/AppIcon.icns|SWG Legends|none|none|none"
+mv "${LOADER%/*}/ntdll.so" "$SANDBOX/ntdll.kept"
+start
+check "no ntdll.so in the app: the game doesn't run from the bundle, nothing registered" \
+  '[ "$(seen SwgClient_r.exe)" = "SwgClient_r.exe|$IDENTITY|none" ] && [ -z "$(registered)" ]'
+rm -rf "$APP"
+start
+check "no ntdll.so in the app and no bundle: none is made, the game starts from Wine" \
+  '[ "$(seen SwgClient_r.exe)" = "$ORDINARY" ] && [ -z "$(ls -A "$GM")" ] && [ -z "$(registered)" ]'
+mv "$SANDBOX/ntdll.kept" "${LOADER%/*}/ntdll.so"
+stub "$SANDBOX/bin/ln" <<'STUB'
+#!/bin/bash
+for last; do :; done
+case "$last" in */ntdll.so) exit 0 ;; esac
+exec /bin/ln "$@"
+STUB
+start
+check "an incomplete new bundle isn't used or registered, the game starts from Wine" \
+  '[ "$(seen SwgClient_r.exe)" = "$ORDINARY" ] && [ -z "$(ls -A "$GM")" ] && [ -z "$(registered)" ]'
+rm "$SANDBOX/bin/ln"
+start
+check "the next start makes it" 'bundle_ok && [ "$(registered)" = "$REGISTERED" ]'
+
 rm -rf "$APP"; touch "$SANDBOX/lsregister-fails"
 start; first="$(registered)"
 rm "$SANDBOX/lsregister-fails"
