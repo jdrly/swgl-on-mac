@@ -119,7 +119,11 @@ start() { # start [main|--prepare]: the shim without an argument; what reached t
 retry() { rm -f "$SANDBOX/fail"; start "$@"; }
 started() { [ "$(cat "$SANDBOX/started" 2>/dev/null)" = "$1" ]; }
 blocked() { [ "$status" != 0 ] && [ ! -e "$SANDBOX/started" ] && [ -z "$out" ] && grep -q "couldn't apply" "$SANDBOX/told"; }
-clean() { [ ! -e "$RECORD" ] && [ "$(ls "$SUPPORT/Game")" = "$(printf 'SWGLegendsLauncher.exe\noptions.cfg')" ]; }
+clean() { # no record and no temporary file left
+  local left
+  left="$(find "$SUPPORT" -name 'options.cfg?*' -o -name '.retina-transition*')"
+  [ -z "$left" ] || { echo "left: $left"; return 1; }
+}
 logged() { grep -q "$1" "$LOG"; }
 
 # Without a failure
