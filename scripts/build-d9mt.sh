@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 REPO=https://github.com/jdrly/d9mt.git
-COMMIT=73511bed36cf9264d8421f880e7d1bdde32952d9
+COMMIT=80b9fd27ff4c745a9540d3bbf8e0bd3cfd39ae76
 MACOS_MIN=26.0
 V="$ROOT/.cache/d9mt"
 OUT="$ROOT/prebuilt/d9mt"
