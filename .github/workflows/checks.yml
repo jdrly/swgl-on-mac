@@ -79,6 +79,9 @@ jobs:
       - name: d9mt's pipeline state cache is the app's own
         run: /bin/bash scripts/test-state-cache.sh
 
+      - name: A Retina change scales options.cfg once, whatever fails
+        run: /bin/bash scripts/test-retina.sh
+
       - name: Build
         run: ./build.sh
 
