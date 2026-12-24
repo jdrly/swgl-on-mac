@@ -434,6 +434,12 @@ game_bundle_plist() { # <exe>
   sed "s/@EXE@/$1/; s/@ID@/$GAME_APP_ID/; s/@NAME@/$GAME_APP_NAME/" "$RES/gamemode/Info.plist"
 }
 
+game_bundle_ok() { # <Contents folder> <exe> <Wine's unix libraries> <source stamp>: complete, and this app's
+  [ "$(cat "$1/.source" 2>/dev/null)" = "$4" ] && [ -x "$1/MacOS/$2" ] &&
+    [ "$(readlink "$1/MacOS/ntdll.so")" = "$3/ntdll.so" ] && [ -f "$1/MacOS/ntdll.so" ] && [ -r "$1/MacOS/ntdll.so" ] &&
+    cmp -s "$GAME_APP_ICON" "$1/Resources/app.icns" && game_bundle_plist "$2" | cmp -s - "$1/Info.plist"
+}
+
 ensure_game_bundle() {
   # The Game Mode bundle: a game bundle with a clone of Wine's loader, which macOS gives Game Mode
   # (enable_game_mode) and takes the game's name and icon from (game_app_identity), so it is made
@@ -442,7 +448,7 @@ ensure_game_bundle() {
   # The loader finds ntdll.so next to its resolved path, so the bundle needs an ntdll.so link
   # to the app's Wine. A signed app cannot contain a link leaving a bundle, so the bundle is
   # assembled here, outside the app, and refreshed whenever the app's Wine changes or moves, or
-  # its icon or Info.plist is not the app's.
+  # its icon, Info.plist or ntdll.so link is not the app's.
   # The loader copy is unsigned, like Wine's loader as released: in the signed app it carries
   # the app's signature and entitlements, which macOS rejects inside a bundle they were not
   # made for (the process is killed with "Code Signature Invalid").
@@ -451,16 +457,17 @@ ensure_game_bundle() {
   # executable takes the client's name (Info.plist template: @EXE@).
   case "$exe" in SwgClient_*.exe) ;; *) return 1 ;; esac
   src="$(stat -f '%i-%z-%m' "$lib/wine") $lib $exe $GAME_APP"
-  if [ "$(cat "$c/.source" 2>/dev/null)" != "$src" ] || [ ! -x "$c/MacOS/$exe" ] ||
-     ! cmp -s "$GAME_APP_ICON" "$c/Resources/app.icns" ||
-     ! game_bundle_plist "$exe" | cmp -s - "$c/Info.plist"; then
+  if ! game_bundle_ok "$c" "$exe" "$lib" "$src"; then
+    [ -f "$lib/ntdll.so" ] && [ -r "$lib/ntdll.so" ] ||
+      { echo "Game Mode bundle not created: $lib/ntdll.so is missing or unreadable"; return 1; }
     # Complete before it gets its name: macOS must never see it without its icon.
     rm -rf "$new" && mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" &&
       cp "$GAME_APP_ICON" "$new/Contents/Resources/app.icns" &&
       cp -c "$lib/wine" "$new/Contents/MacOS/$exe" &&
       { codesign --remove-signature "$new/Contents/MacOS/$exe" 2>/dev/null || true; } &&
       ln -s "$lib/ntdll.so" "$new/Contents/MacOS/ntdll.so" && game_bundle_plist "$exe" >"$new/Contents/Info.plist" &&
-      echo "$src" >"$new/Contents/.source" && rm -rf "$GAME_APP" && mv "$new" "$GAME_APP" ||
+      echo "$src" >"$new/Contents/.source" && game_bundle_ok "$new/Contents" "$exe" "$lib" "$src" &&
+      rm -rf "$GAME_APP" && mv "$new" "$GAME_APP" ||
       { rm -rf "$new"; echo "Game Mode bundle not created"; return 1; }
     echo "Assembled the Game Mode bundle in $GAME_APP"
     # The Game Mode banner looks the icon up by the bundle identifier in LaunchServices.

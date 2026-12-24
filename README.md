@@ -156,7 +156,8 @@ new bundle is registered there (`lsregister -f`) once it is complete. macOS keep
 identifier it once saw without one, which `SWGLGame.app` of 0.1.1 and older was. So the bundle has
 an identifier of its own (`io.github.jdrly.swglonmac.swglegends`), and the first game start after
 the update unregisters and removes the old one. The bundle is made again when the app's Wine, icon
-or version changes.
+or version changes, or its `ntdll.so` link doesn't lead to the app's Wine. When it can't be made
+complete, the game starts from Wine's own loader, without Game Mode.
 
 ### The game's icon and name
 
