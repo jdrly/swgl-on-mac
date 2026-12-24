@@ -82,7 +82,7 @@ serial numbers are left out or replaced. Turn on **Settings → Debug Mode** onl
 it makes the logs much more detailed for the next game start, but costs some performance and
 disk space, so turn it off again afterwards.
 
-## Known limitations (0.1.1, early beta)
+## Known limitations (0.1.2, early beta)
 
 - **Short hitches when entering new areas.** The game loads new content on its main thread,
   and on a Mac that code runs translated (Rosetta). Profiling shows the time is the game's own
@@ -252,7 +252,7 @@ licenses and third-party notices in `Resources/licenses/d9mt`. Fixes SWG needed:
     memory, which an M4 showed as magenta icons (jdrly/d9mt#105).
   - An MSAA resolve of part of a surface lands at its offset instead of resolving the whole
     surface into (0,0) (jdrly/d9mt#125).
-- `80b9fd2` (d9mt `main`, pinned after SWGL on Mac 0.1.1):
+- `80b9fd2` (pinned in SWGL on Mac 0.1.2):
   - The AIR compiler writes Apple's own versions for each macOS, in the bitcode as well as the
     `VERS` tag (jdrly/d9mt#167): AIR 2.8 / Metal 4.0 before macOS 27, AIR 2.9 / Metal 4.1 on
     macOS 27 and later. The target comes from `kern.osproductversion` (`D9MT_AIR_MACOS=<major>`
