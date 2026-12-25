@@ -29,6 +29,33 @@ REPO_URL=https://github.com/jdrly/swgl-on-mac
 CACHE="$ROOT/.cache"
 APP="$ROOT/dist/SWGL on Mac.app"
 
+# The patched ntdll.so, checked before anything is downloaded. Without it the app keeps Wine's own and
+# leaves msync off (swgl_msync_env in src/common.sh). SWGL_REQUIRE_NTDLL=1 makes it required.
+NT=prebuilt/ntdll
+HAS_NTDLL=
+if [ -e "$NT" ] || [ "${SWGL_REQUIRE_NTDLL:-}" = 1 ]; then
+  for f in ntdll.so wine-tag VERSION COPYING.LIB LICENSE; do
+    [ -s "$NT/$f" ] || { echo "Missing $NT/$f; run scripts/build-ntdll.sh" >&2; exit 1; }
+  done
+  [ "$(cat "$NT/wine-tag")" = "$WINE_TAG" ] || { echo "$NT is not built for $WINE_TAG; run scripts/build-ntdll.sh" >&2; exit 1; }
+  patches="$(sed -n 's/^PATCHES="\(.*\)"$/\1/p' scripts/build-ntdll.sh)"
+  [ -n "$patches" ] || { echo "scripts/build-ntdll.sh names no PATCHES" >&2; exit 1; }
+  n=0
+  for p in $patches; do
+    patch_sha="$(shasum -a 256 "patches/$p.patch" | cut -d' ' -f1)" || patch_sha=
+    [ -n "$patch_sha" ] && grep -qF "patches/$p.patch sha256 $patch_sha" "$NT/VERSION" || {
+      echo "$NT is not built from the current patches/$p.patch; run scripts/build-ntdll.sh" >&2
+      exit 1
+    }
+    n=$((n + 1))
+  done
+  [ "$(grep -c '^  patches/' "$NT/VERSION")" = "$n" ] ||
+    { echo "$NT is built from other patches too; run scripts/build-ntdll.sh" >&2; exit 1; }
+  HAS_NTDLL=1
+else
+  echo "note: no $NT, so the app gets Wine's own ntdll.so and msync stays off; run scripts/build-ntdll.sh" >&2
+fi
+
 fetch() { # url sha256 -> prints path of the verified download
   local url=$1 sha=$2 dir="$CACHE/$2"
   local file
@@ -171,6 +198,13 @@ install -m 755 prebuilt/winemac/winemac.so "$W/x86_64-unix/winemac.so"
 for a in i386 x86_64; do
   install -m 644 "prebuilt/winemac/$a-windows/winemac.drv" "$W/$a-windows/winemac.drv"
 done
+# ntdll.so with patches/ntdll-*.patch. ntdll.patched tells the app that msync is safe with it.
+if [ -n "$HAS_NTDLL" ]; then
+  install -m 755 "$NT/ntdll.so" "$W/x86_64-unix/ntdll.so"
+  install -m 644 "$NT/VERSION" "$W/x86_64-unix/ntdll.patched"
+  mkdir -p "$R/licenses/ntdll"
+  cp "$NT/COPYING.LIB" "$NT/LICENSE" "$NT/VERSION" "$R/licenses/ntdll/"
+fi
 # The Info.plist of the Game Mode bundle, which the wine shim assembles at run time outside the app,
 # so the app's signature stays intact (ensure_game_bundle in src/common.sh fills in the rest).
 mkdir -p "$R/gamemode"
@@ -191,8 +225,9 @@ done
 # libd3dshared.dylib stays (ntdll loads it at startup), with its license.
 rm -rf "$R/wine/lib/external/D3DMetal.framework" "$R/wine/lib/wine/dxgi/gptk"
 
-
-printf 'wine %s\njre %s\nd9mt %s\nsparkle %s\napp %s\n' "$WINE_TAG" "$(basename "$JRE_URL" .tar.gz)" \
+ntdll=stock
+[ -z "$HAS_NTDLL" ] || ntdll=patched
+printf 'wine %s\nntdll %s\njre %s\nd9mt %s\nsparkle %s\napp %s\n' "$WINE_TAG" "$ntdll" "$(basename "$JRE_URL" .tar.gz)" \
   "$(tr '\n' ' ' <"$D9/VERSION")" "$SPARKLE_VERSION" "$APP_VERSION" >"$R/VERSIONS"
 
 iconset="$CACHE/AppIcon.iconset"

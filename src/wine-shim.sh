@@ -11,7 +11,7 @@ apply_prefix_settings >>"$LOGS/app.log" 2>&1 || { swgl_alert "$SETTINGS_FAILED";
 case "$1" in
   *SwgClient_*) ;;
   *)
-    echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87)" >>"$LOGS/wine.log"
+    echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 WINEMSYNC=${WINEMSYNC:-})" >>"$LOGS/wine.log"
     exec "$WINE_HOME/bin/wine" "$@" >>"$LOGS/wine.log" 2>&1 </dev/null ;;
 esac
 
@@ -46,7 +46,7 @@ if [ "$DEBUG" = on ]; then
     done ) </dev/null >/dev/null 2>&1 &
   trimmer=$!
 fi
-echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 DEBUG=$DEBUG)" >>"$LOGS/wine.log"
+echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 WINEMSYNC=${WINEMSYNC:-} DEBUG=$DEBUG)" >>"$LOGS/wine.log"
 start=$SECONDS
 "$WINE_HOME/bin/wine" "$@" >>"$LOGS/wine.log" 2>&1 </dev/null
 status=$?

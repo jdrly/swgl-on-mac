@@ -98,6 +98,9 @@ jobs:
       - name: A Retina change scales options.cfg once, whatever fails
         run: /bin/bash scripts/test-retina.sh
 
+      - name: msync only with the patched ntdll.so
+        run: /bin/bash scripts/test-ntdll-msync.sh
+
       - name: Build
         run: ./build.sh
 
@@ -110,6 +113,14 @@ jobs:
                    Contents/Resources/jre/Contents/Home/bin/java "Contents/Frameworks/Sparkle.framework"; do
             [ -e "$app/$f" ] || { echo "missing: $f"; exit 1; }
           done
+          unix="$app/Contents/Resources/wine/lib/wine/x86_64-unix"
+          if [ -e prebuilt/ntdll ]; then
+            cmp prebuilt/ntdll/ntdll.so "$unix/ntdll.so"
+            cmp prebuilt/ntdll/VERSION "$unix/ntdll.patched"
+          elif [ -e "$unix/ntdll.patched" ]; then
+            echo "Wine's own ntdll.so is marked as patched"
+            exit 1
+          fi
           size=$(( $(du -sk "$app" | cut -f1) / 1024 ))
           echo "app size: $size MB"
           # ~720 MB as of 0.0.2; 1.2 GB means Wine's PE debug info was not stripped.
