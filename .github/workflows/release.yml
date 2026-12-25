@@ -1,4 +1,4 @@
-# Builds, signs and notarizes SWGL on Mac on GitHub's macOS runners (#8).
+# Builds, signs and notarizes SWGL on Mac on NoMac's macOS runners (#8).
 #   Push a tag v<version>: creates the draft release v<version> with the notarized DMG. Then,
 #   on Jan's Mac, `scripts/release.sh --feed <version>` adds the Sparkle feed (appcast.xml and
 #   deltas, signed with the EdDSA key that never leaves that Mac); publishing the draft makes
@@ -28,11 +28,14 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-26
+    runs-on: nomac   # a clean Mac each run; never nomac-cache, which keeps state
     environment: release
     timeout-minutes: 240
     env:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+      # NoMac's Xcode has the macOS 27 SDK, and its Macs run macOS 26: without this, clang and
+      # swift target 27 and what they build does not start there.
+      MACOSX_DEPLOYMENT_TARGET: "26.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,13 +64,25 @@ jobs:
           key: downloads-${{ hashFiles('build.sh') }}
 
       # build.sh strips Wine's Windows modules with Homebrew mingw-w64 and skips that quietly
-      # without it (the app would grow from ~770 MB to 1.2 GB), so require it here.
+      # without it (the app would grow from ~770 MB to 1.2 GB), so require it here. It also runs
+      # Wine's x86_64 winebuild, and needs a JDK's javac; release.sh needs gh.
       - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 /usr/bin/true
           brew install --quiet mingw-w64
           test -x /opt/homebrew/bin/x86_64-w64-mingw32-strip
           test -x /opt/homebrew/bin/i686-w64-mingw32-strip
-          echo "javac: $(/usr/libexec/java_home)/bin/javac"
+          javac=/opt/homebrew/opt/openjdk/bin/javac
+          [ -x "$javac" ] || javac="$(/usr/libexec/java_home 2>/dev/null || true)/bin/javac"
+          if [ ! -x "$javac" ]; then
+            brew install --quiet openjdk
+            javac=/opt/homebrew/opt/openjdk/bin/javac
+          fi
+          "$javac" -version
+          command -v gh >/dev/null || brew install --quiet gh
 
       - name: Import the signing certificate
         env:
