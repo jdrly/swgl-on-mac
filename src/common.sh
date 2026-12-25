@@ -130,15 +130,21 @@ swgl_msync_env() {
   # and the change waits until the prefix's last program has ended.
   local mode=0 had=0
   if [ -f "$NTDLL_PATCHED" ]; then WINEMSYNC="${WINEMSYNC:-1}"; fi
-  [ "${WINEMSYNC:-0}" = 0 ] || mode=1
+  if [[ ${WINEMSYNC:-} =~ ^[[:space:]]*[+-]?0*[1-9] ]]; then mode=1; fi  # as Wine reads it (atoi)
   [ "$(cat "$MSYNC_RECORD" 2>/dev/null)" != 1 ] || had=1
   # -k0 sends no signal; it only tells whether the prefix's wineserver runs.
   if [ "$had" != "$mode" ] && { "$WINE_HOME/bin/wineserver" -k0 >/dev/null 2>&1 ||
-      ! { echo "$mode" >"$MSYNC_RECORD.tmp" && mv -f "$MSYNC_RECORD.tmp" "$MSYNC_RECORD"; } 2>/dev/null; }; then
+      ! write_msync_record "$mode" 2>/dev/null; }; then
     # Never on for Wine's own ntdll.so: there Wine refuses to start until the old one has ended.
     if [ "$had" = 0 ] || [ -f "$NTDLL_PATCHED" ]; then WINEMSYNC=$had; fi
   fi
   if [ -n "${WINEMSYNC:-}" ]; then export WINEMSYNC; fi
+}
+
+write_msync_record() { # <1 or 0>
+  local tmp
+  tmp="$(mktemp "$MSYNC_RECORD.XXXXXX")" || return 1
+  echo "$1" >"$tmp" && mv -f "$tmp" "$MSYNC_RECORD" || { rm -f "$tmp"; return 1; }
 }
 
 migrate_state_cache() {

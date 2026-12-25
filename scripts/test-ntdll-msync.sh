@@ -33,7 +33,11 @@ echo "${1##*[/\\]} ${WINEMSYNC-unset}" >>"$SANDBOX/seen"
 STUB
 stub "$RES/wine/bin/wineserver" <<'STUB'
 #!/bin/bash
-[ "$1" != -k0 ] || { [ -e "$SANDBOX/server-runs" ]; exit; }
+if [ "$1" = -k0 ]; then
+  # With server-ends, it runs for this one check and has ended by the next.
+  if [ -e "$SANDBOX/server-ends" ]; then rm "$SANDBOX/server-ends"; exit 0; fi
+  [ -e "$SANDBOX/server-runs" ]; exit
+fi
 echo "wineserver$1 ${WINEMSYNC-unset}" >>"$SANDBOX/seen"
 STUB
 stub "$SANDBOX/bin/getconf" <<'STUB'
@@ -116,6 +120,22 @@ check "a new debug.env waits for the running msync wineserver" '[ "$(seen)" = "$
 rm "$SANDBOX/server-runs"
 start
 check "once it has ended: debug.env's mode" '[ "$(seen)" = "$(all 0)" ] && [ "$(cat "$RECORD")" = 0 ]'
+echo 1 >"$RECORD"; touch "$SANDBOX/server-ends"
+start
+check "a wineserver that ends while the settings are applied: the game has the new one's mode" \
+  '[ "$(grep -v "^reg " "$SANDBOX/seen" | tr "\n" " ")" = "swgl-dpapi.exe 0 SwgClient_r.exe 0 " ] && [ "$(cat "$RECORD")" = 0 ]'
+echo WINEMSYNC=off >"$SWGL_HOME/debug.env"
+start
+check "a WINEMSYNC that is no number is off, as for Wine" '[ "$(cat "$RECORD")" = 0 ]'
+rm "$SWGL_HOME/debug.env" "$SANDBOX/seen"
+
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  rm -f "$RECORD"
+  for j in 1 2 3 4; do /bin/bash -c '. "$1/common.sh"; wine_cmd reg' - "$RES" & done
+  wait
+done
+check "starts at the same time agree on the mode, and leave no file behind" \
+  '[ "$(sort "$SANDBOX/seen" | uniq -c | tr -s " ")" = " 40 reg 1" ] && [ "$(ls -A "$SWGL_HOME/Prefix")" = "$(printf ".swgl-applied\n.swgl-msync")" ]'
 
 # build.sh's check, in a copy of the files it reads. Its first download is a stand-in that fails.
 B="$SANDBOX/build"

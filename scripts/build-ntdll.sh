@@ -14,7 +14,7 @@
 # bundled ntdll.so does not use). The unpatched ntdll.so is built too, and scripts/ntdll-compare.py
 # checks it against the bundled one, and the patched one against it.
 #
-#   scripts/build-ntdll.sh       work dir: $NTDLL_WORK (default /tmp/swgl-on-mac-ntdll)
+#   scripts/build-ntdll.sh       work dir: $NTDLL_WORK (default swgl-on-mac-ntdll in $TMPDIR)
 #
 # Needs Xcode, the Command Line Tools with the macOS 26.5 SDK, Rosetta and Homebrew bison
 # (brew install bison).
@@ -24,7 +24,8 @@ ROOT="$PWD"
 OUT="$ROOT/prebuilt/ntdll"
 PATCHES="ntdll-msync-alert-fd ntdll-foreign-thread-faults"
 ENGINE_NTDLL_SHA256=f1ca0f092c9435299bb06f2e6e9c92b52b4b0ab5016a42c1a4ce01ccc18c9f4a  # the ntdll.so in WINE_URL
-W="${NTDLL_WORK:-/tmp/swgl-on-mac-ntdll}"
+tmp="${TMPDIR:-/tmp}"
+W="${NTDLL_WORK:-${tmp%/}/swgl-on-mac-ntdll}"
 case "$W" in *" "*) echo "NTDLL_WORK must not contain spaces (Wine's makefiles break on them)" >&2; exit 1 ;; esac
 SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 [ -d "$SDK" ] || { echo "Needs the macOS 26.5 SDK at $SDK (Command Line Tools)" >&2; exit 1; }

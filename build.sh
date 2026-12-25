@@ -43,7 +43,7 @@ if [ -e "$NT" ] || [ "${SWGL_REQUIRE_NTDLL:-}" = 1 ]; then
   n=0
   for p in $patches; do
     patch_sha="$(shasum -a 256 "patches/$p.patch" | cut -d' ' -f1)" || patch_sha=
-    [ -n "$patch_sha" ] && grep -qF "patches/$p.patch sha256 $patch_sha" "$NT/VERSION" || {
+    [ -n "$patch_sha" ] && grep -qxF "  patches/$p.patch sha256 $patch_sha" "$NT/VERSION" || {
       echo "$NT is not built from the current patches/$p.patch; run scripts/build-ntdll.sh" >&2
       exit 1
     }
