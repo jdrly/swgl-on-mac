@@ -38,8 +38,12 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color
 
   build:
-    runs-on: macos-26
+    runs-on: nomac
     timeout-minutes: 60
+    env:
+      # NoMac's Xcode has the macOS 27 SDK, and its Macs run macOS 26: without this, clang and
+      # swift target 27 and what they build does not start there.
+      MACOSX_DEPLOYMENT_TARGET: "26.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,12 +56,24 @@ jobs:
           key: downloads-${{ hashFiles('build.sh') }}
 
       # build.sh strips Wine's Windows modules with Homebrew mingw-w64 and skips that quietly
-      # without it, so require it (the size check below catches a skipped strip too).
+      # without it, so require it (the size check below catches a skipped strip too). It also runs
+      # Wine's x86_64 winebuild, and needs a JDK's javac.
       - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 /usr/bin/true
           brew install --quiet mingw-w64
           test -x /opt/homebrew/bin/x86_64-w64-mingw32-strip
           test -x /opt/homebrew/bin/i686-w64-mingw32-strip
+          javac=/opt/homebrew/opt/openjdk/bin/javac
+          [ -x "$javac" ] || javac="$(/usr/libexec/java_home 2>/dev/null || true)/bin/javac"
+          if [ ! -x "$javac" ]; then
+            brew install --quiet openjdk
+            javac=/opt/homebrew/opt/openjdk/bin/javac
+          fi
+          "$javac" -version
 
       # The scripts run under macOS's /bin/bash 3.2, so check their syntax with that one.
       - name: Syntax (bash 3.2)
