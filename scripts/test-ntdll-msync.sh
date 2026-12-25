@@ -68,7 +68,7 @@ start() { # start [VAR=value…]: the game through the shim, with the registry a
   touch -t 203001010000 "$SWGL_HOME/Game/legends.cfg"  # or the shim waits 2 s for the launcher to write it
   ( cd "$SWGL_HOME/Game" && env PATH="$SANDBOX/bin:$PATH" "$@" /bin/bash "$RES/bin/wine" SwgClient_r.exe )
 }
-seen() { sort -u "$SANDBOX/seen" | tr '\n' ' '; }
+seen() { LC_ALL=C sort -u "$SANDBOX/seen" | tr '\n' ' '; }
 all() { echo "SwgClient_r.exe $1 reg $1 swgl-dpapi.exe $1 "; }
 main_helpers() { # what src/main.sh runs: wine_cmd, and wineserver in a subshell
   rm -f "$SANDBOX/seen"
