@@ -11,7 +11,7 @@ Thanks for helping with SWGL on Mac.
   merged.
 
 By contributing you agree that your contribution is licensed under the [zlib license](LICENSE),
-like the rest of the code; changes to `patches/winemac-*.patch` are changes to Wine and stay under
+like the rest of the code; changes to `patches/*.patch` are changes to Wine and stay under
 Wine's LGPL-2.1-or-later.
 
 ## Before you start

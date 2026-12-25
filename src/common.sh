@@ -25,6 +25,8 @@ for dir in "Application Support" Logs Caches; do
 done
 
 WINE_HOME="$RES/wine"
+NTDLL_PATCHED="$WINE_HOME/lib/wine/x86_64-unix/ntdll.patched"  # there when ntdll.so has patches/ntdll-*.patch (build.sh)
+MSYNC_RECORD="$PREFIX/.swgl-msync"  # 1: the prefix's wineserver was last started with msync (swgl_msync_env)
 # The official launcher, downloaded on first run (SWGL allows using this URL).
 LAUNCHER_ZIP_URL=https://backup.swglegends.com/SWGLegendsLauncher.zip
 JAVA_HOME="$RES/jre/Contents/Home"
@@ -79,6 +81,7 @@ swgl_wine_env() {
   if [ -s "$SUPPORT/debug.env" ]; then
     set -a; . "$SUPPORT/debug.env"; set +a
   fi
+  swgl_msync_env
   # The game's alone (game_app_identity), not the Wine tools'.
   unset SWGL_APP_ICON SWGL_APP_NAME SWGL_APP_BUNDLE SWGL_APP_BUNDLE_ID
   SWGL_WINEDEBUG_GIVEN=${WINEDEBUG:+1}  # Debug Mode leaves channels given here alone
@@ -115,6 +118,33 @@ swgl_wine_env() {
   else
     unset ROSETTA_X87_PATH
   fi
+}
+
+swgl_msync_env() {
+  # msync: threads wait for each other in shared memory instead of asking wineserver. Only with the
+  # patched ntdll.so: under msync Wine's own closes unrelated files when a thread exits
+  # (patches/ntdll-msync-alert-fd.patch). A WINEMSYNC given by the caller or debug.env wins.
+  #
+  # Wine exits when its wineserver runs in the other mode, as after an app update or a new
+  # debug.env while a game is still running. The mode of a running wineserver then stays in use,
+  # and the change waits until the prefix's last program has ended.
+  local mode=0 had=0
+  if [ -f "$NTDLL_PATCHED" ]; then WINEMSYNC="${WINEMSYNC:-1}"; fi
+  if [[ ${WINEMSYNC:-} =~ ^[[:space:]]*[+-]?0*[1-9] ]]; then mode=1; fi  # as Wine reads it (atoi)
+  [ "$(cat "$MSYNC_RECORD" 2>/dev/null)" != 1 ] || had=1
+  # -k0 sends no signal; it only tells whether the prefix's wineserver runs.
+  if [ "$had" != "$mode" ] && { "$WINE_HOME/bin/wineserver" -k0 >/dev/null 2>&1 ||
+      ! write_msync_record "$mode" 2>/dev/null; }; then
+    # Never on for Wine's own ntdll.so: there Wine refuses to start until the old one has ended.
+    if [ "$had" = 0 ] || [ -f "$NTDLL_PATCHED" ]; then WINEMSYNC=$had; fi
+  fi
+  if [ -n "${WINEMSYNC:-}" ]; then export WINEMSYNC; fi
+}
+
+write_msync_record() { # <1 or 0>
+  local tmp
+  tmp="$(mktemp "$MSYNC_RECORD.XXXXXX")" || return 1
+  echo "$1" >"$tmp" && mv -f "$tmp" "$MSYNC_RECORD" || { rm -f "$tmp"; return 1; }
 }
 
 migrate_state_cache() {

@@ -158,7 +158,8 @@ ensure_prefix
 # instead: everything is ready now, so the new instance checks in at once. Only once.
 if [ "$SECONDS" -gt 3 ] && [ -z "${SWGL_RELAUNCHED:-}" ]; then
   echo "Relaunching after ${SECONDS}s of setup so the launcher keeps the app's identity"
-  open -n --env SWGL_RELAUNCHED=1 ${SWGL_HOME:+--env "SWGL_HOME=$SWGL_HOME"} "$APP_BUNDLE"
+  open -n --env SWGL_RELAUNCHED=1 ${SWGL_HOME:+--env "SWGL_HOME=$SWGL_HOME"} \
+    ${WINEMSYNC:+--env "WINEMSYNC=$WINEMSYNC"} "$APP_BUNDLE"
   exit 0
 fi
 

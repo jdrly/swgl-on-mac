@@ -176,6 +176,20 @@ Belonging to the bundle this way doesn't turn Game Mode on: macOS goes by the pa
 itself. `scripts/test-game-app.sh` checks the bundle and these variables in a sandbox, and
 `scripts/test-winemac-app-icon.sh` the driver's part.
 
+### msync
+
+Wine's threads normally wait for each other through its server process. With msync
+(`WINEMSYNC=1`) they do it in shared memory, which is faster, but in this Wine a thread that exits
+then closes a file, pipe or queue of another one. `patches/ntdll-msync-alert-fd.patch` fixes that
+in Wine's `ntdll.so`, and `patches/ntdll-foreign-thread-faults.patch` lets a crash on a thread that
+isn't Wine's end the game instead of hanging it. An app built with that `ntdll.so` has a marker
+beside it (`ntdll.patched`), and only then `swgl_msync_env` (`src/common.sh`) turns msync on, for
+every Wine program the app starts. `WINEMSYNC=0` in the environment, or in a
+`debug.env` in `~/Library/Application Support/SWGLonMac`, turns it off.
+Programs of one prefix must agree, so while some still run, the app keeps to the mode they were
+started with; a change applies once they have all ended. `scripts/test-ntdll-msync.sh` checks this
+in a sandbox.
+
 ### Saved password
 
 The game reads its saved password from `legends.cfg` (`loginClientEncHashedPassword`) with
@@ -300,6 +314,11 @@ doesn't start the launcher. `scripts/test-d3dx9.sh` checks this in a sandbox.
 - `scripts/build-winemac.sh` builds Wine's Mac driver from the exact source of the bundled Wine
   with `patches/winemac-swg.patch`, `patches/winemac-input.patch` and
   `patches/winemac-app-icon.patch` into `prebuilt/winemac`.
+- `scripts/build-ntdll.sh` builds Wine's `ntdll.so` from the same source with
+  `patches/ntdll-msync-alert-fd.patch` and `patches/ntdll-foreign-thread-faults.patch` into
+  `prebuilt/ntdll`, and checks that only the patched functions differ from the bundled Wine's.
+  Without `prebuilt/ntdll`, `build.sh` keeps Wine's own `ntdll.so` and msync stays off;
+  `SWGL_REQUIRE_NTDLL=1` makes it an error.
 - `build.sh` assembles `dist/SWGL on Mac.app` from pinned, checksummed downloads plus those
   pieces (`--install` also copies it to /Applications). It needs a JDK 9+ (`javac` and
   `jni.h`; Homebrew `openjdk` is found automatically, or set `JAVAC`), Xcode's Swift, and
@@ -316,7 +335,7 @@ doesn't start the launcher. `scripts/test-d3dx9.sh` checks this in a sandbox.
   `scripts/release.sh --feed <version>`, on the Mac with the EdDSA key, adds `appcast.xml` and
   the deltas to the draft. A manual run of the workflow does the same build without a release.
 
-`prebuilt/` holds the outputs of the three scripts, so `build.sh` works from a fresh clone.
+`prebuilt/` holds the outputs of these scripts, so `build.sh` works from a fresh clone.
 
 ## Credits and licenses
 
@@ -343,6 +362,6 @@ doesn't start the launcher. `scripts/test-d3dx9.sh` checks this in a sandbox.
 ## License
 
 The code in this repository is under the [zlib license](LICENSE), except
-the `patches/winemac-*.patch` files, which modify Wine and are under Wine's LGPL-2.1+. The files in
+the files in `patches/`, which modify Wine and are under Wine's LGPL-2.1+. The files in
 `prebuilt/` and everything the build downloads keep their own licenses (see above; d9mt's are
 in `prebuilt/d9mt`).

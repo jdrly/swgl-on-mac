@@ -4,14 +4,14 @@
 # Wine with the app's prefix and settings. Output goes to a log file because the
 # launcher never drains the child's stdout, which would otherwise stall the game.
 . "$(dirname "$0")/../common.sh"
-swgl_wine_env
 mkdir -p "$LOGS"
 # Settings changed from the Settings window since the app started.
 apply_prefix_settings >>"$LOGS/app.log" 2>&1 || { swgl_alert "$SETTINGS_FAILED"; exit 1; }
+swgl_wine_env  # after the settings, which can start a wineserver whose msync mode the game must have
 case "$1" in
   *SwgClient_*) ;;
   *)
-    echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87)" >>"$LOGS/wine.log"
+    echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 WINEMSYNC=${WINEMSYNC:-})" >>"$LOGS/wine.log"
     exec "$WINE_HOME/bin/wine" "$@" >>"$LOGS/wine.log" 2>&1 </dev/null ;;
 esac
 
@@ -46,7 +46,7 @@ if [ "$DEBUG" = on ]; then
     done ) </dev/null >/dev/null 2>&1 &
   trimmer=$!
 fi
-echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 DEBUG=$DEBUG)" >>"$LOGS/wine.log"
+echo "=== $(date '+%F %T') wine $* (cwd $PWD, D3D9=$D3D9 X87=$X87 WINEMSYNC=${WINEMSYNC:-} DEBUG=$DEBUG)" >>"$LOGS/wine.log"
 start=$SECONDS
 "$WINE_HOME/bin/wine" "$@" >>"$LOGS/wine.log" 2>&1 </dev/null
 status=$?
