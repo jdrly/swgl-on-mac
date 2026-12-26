@@ -102,6 +102,8 @@ jobs:
         run: /bin/bash scripts/test-ntdll-msync.sh
 
       - name: Build
+        env:
+          SWGL_REQUIRE_NTDLL: "1"
         run: ./build.sh
 
       - name: Check the app

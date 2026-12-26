@@ -84,6 +84,11 @@ jobs:
           "$javac" -version
           command -v gh >/dev/null || brew install --quiet gh
 
+      - name: Build
+        env:
+          SWGL_REQUIRE_NTDLL: "1"
+        run: ./build.sh
+
       - name: Import the signing certificate
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
@@ -109,9 +114,6 @@ jobs:
         run: |
           umask 077
           printf '%s' "$P8" | base64 -D >"$RUNNER_TEMP/notary.p8"
-
-      - name: Build
-        run: ./build.sh
 
       - name: Sign, package and notarize
         env:

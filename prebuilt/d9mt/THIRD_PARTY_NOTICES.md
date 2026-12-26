@@ -26,6 +26,7 @@ The license texts are in [`LICENSES/`](LICENSES/) unless noted.
 | ↳ Unicode ConvertUTF (LLVM Support) | as above | `winemetal.so`, `d9mtair.so` | Unicode, Inc. notice | [`LICENSES/LLVM-ConvertUTF-Unicode.txt`](LICENSES/LLVM-ConvertUTF-Unicode.txt) |
 | **mingw-w64 runtime** and **winpthreads** | toolchain (Homebrew `mingw-w64`) | statically linked into the PE files (`d3d9.dll` links `-static`) | mingw-w64: ZPL-2.1 / public domain; winpthreads: MIT-style + BSD (Lockless Inc.) | [`LICENSES/mingw-w64-COPYING.txt`](LICENSES/mingw-w64-COPYING.txt), [`LICENSES/mingw-w64-winpthreads-COPYING.txt`](LICENSES/mingw-w64-winpthreads-COPYING.txt) |
 | **libstdc++ / libgcc** (GCC) | toolchain | statically linked into the PE files | GPL-3.0 WITH GCC-exception-3.1 (no notice requirement for the compiled program) | — |
+| **libc++, libc++abi, libunwind and compiler-rt** (LLVM) | toolchain (llvm-mingw), for the ARM64EC build | statically linked into its `d3d9.dll` and `d9mtmetal.dll` | Apache-2.0 WITH LLVM-exception | [`LICENSES/LLVM-LICENSE.txt`](LICENSES/LLVM-LICENSE.txt) |
 | **SQLite** | macOS system library (`/usr/lib/libsqlite3.dylib`) | dynamically linked by `winemetal.so` | Public domain | — |
 | **Apple Metal, MetalFX, QuartzCore** etc. | macOS SDK / system frameworks | dynamically linked by `winemetal.so` | Apple SDK terms | — |
 | Embedded metallibs | `driver/d3d9/d3d9_ff_metallib.h` (from DXVK's FF GLSL via glslang + SPIRV-Cross + Apple `metal`), `driver/backend/mtl_blit_metallib.h` (from `driver/backend/shaders/mtl_blit.metal`) | `d3d9.dll` | compiler output of the sources above | — |
@@ -39,6 +40,9 @@ Mesa's KosmicKrisp driver (MIT) was studied as a design reference
 repository.
 
 ## Binary distributions
+
+The arm64 build's bridge, `d9mtmetal.so` and `d9mtmetal.dll`, is made of the same parts as `winemetal.so`
+and `winemetal.dll`.
 
 A binary release (`d3d9.dll`, `winemetal.so`, `winemetal.dll`) must ship:
 

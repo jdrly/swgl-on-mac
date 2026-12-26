@@ -85,7 +85,7 @@ serial numbers are left out or replaced. Turn on **Settings → Debug Mode** onl
 it makes the logs much more detailed for the next game start, but costs some performance and
 disk space, so turn it off again afterwards.
 
-## Known limitations (0.1.2, early beta)
+## Known limitations (0.1.3, early beta)
 
 - **Short hitches when entering new areas.** The game loads new content on its main thread,
   and on a Mac that code runs translated (Rosetta). Profiling shows the time is the game's own
@@ -280,6 +280,17 @@ licenses and third-party notices in `Resources/licenses/d9mt`. Fixes SWG needed:
     once more after the update.
   - d9mt recognises `SwgClient_r.exe` and gives it its own `swg` app profile (jdrly/d9mt#294),
     which starts at the defaults every other game gets.
+- `d032085` (pinned in SWGL on Mac 0.1.3):
+  - The `swg` app profile now draws partial depth clears inside the open render pass instead of
+    splitting it (jdrly/d9mt#319).
+  - Independent staged vertex and index buffer uploads are encoded ahead of deferred render
+    passes instead of splitting them (jdrly/d9mt#325).
+  - The frame-rate limiter learns how late macOS sleeps wake instead of busy-waiting for a
+    fixed window, cutting idle CPU and heat while capped (jdrly/d9mt#320).
+  - Out-of-memory guards return `D3DERR_OUTOFVIDEOMEMORY` cleanly on buffer allocation,
+    `DISCARD` renames, staging uploads and map buffers instead of crashing.
+  - The pipeline state cache keeps entries eligible for prewarming across 1024 sessions instead
+    of 32. The AIR codegen id changed, so shaders compile once more after updating.
 
 d9mt's caches are the app's own, in `~/Library/Caches/SWGLonMac/d9mt`: compiled shaders
 (`air-cache.sqlite3`), Metal's pipeline archives (`pso`) and the pipeline state cache (`state`),
