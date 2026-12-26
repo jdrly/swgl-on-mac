@@ -1,0 +1,6 @@
+ntdll.so: Wine's ntdll (x86_64 unix side) for cx-26.3.0-8
+sources: athei/wine d23b39774528237cafe49f9a073286f854b779c0 (tar.gz sha256 7002111d61bbf28e88cc2504080747d27d074907a7e278f6c78cf6cefe09746e)
+built with the macOS 26.5 SDK, unsigned sha256 d4304c34505c73addf006994c8ae21a73471c07012a3a4131defa61e3e676ef4
+patches, in this order:
+  patches/ntdll-msync-alert-fd.patch sha256 bd5a6d4f6db0f887eef53d1959658dcbcb0c19d5288c5c757dcd7130b0be063a
+  patches/ntdll-foreign-thread-faults.patch sha256 622db5a0d8c4079bab1655d86d65bcb4aeef9d516088afb23e771057666cc45d
